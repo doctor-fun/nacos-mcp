@@ -46,16 +46,27 @@ func newNacosClientV1(config *NacosConfig) (*nacosClientV1, error) {
 
 	runtimeDir := filepath.Join(os.TempDir(), "nacos-mcp")
 	cacheDir := filepath.Join(runtimeDir, "cache")
-	cc := *v1constant.NewClientConfig(
+	opts := []v1constant.ClientOption{
 		v1constant.WithNamespaceId(config.Namespace),
-		v1constant.WithUsername(config.Username),
-		v1constant.WithPassword(config.Password),
 		v1constant.WithTimeoutMs(10000),
 		v1constant.WithNotLoadCacheAtStart(true),
 		v1constant.WithLogDir(filepath.Join(runtimeDir, "log")),
 		v1constant.WithCacheDir(cacheDir),
 		v1constant.WithLogLevel("warn"),
-	)
+	}
+	if config.HasAccessKey() {
+		opts = append(opts,
+			v1constant.WithAccessKey(config.AccessKey),
+			v1constant.WithSecretKey(config.SecretKey),
+		)
+	}
+	if config.Username != "" {
+		opts = append(opts,
+			v1constant.WithUsername(config.Username),
+			v1constant.WithPassword(config.Password),
+		)
+	}
+	cc := *v1constant.NewClientConfig(opts...)
 
 	client, err := v1clients.NewConfigClient(v1vo.NacosClientParam{
 		ClientConfig:  &cc,

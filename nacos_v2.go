@@ -38,17 +38,30 @@ func newNacosClientV2(config *NacosConfig) (*nacosClientV2, error) {
 	}
 
 	runtimeDir := filepath.Join(os.TempDir(), "nacos-mcp")
-	cc := *constant.NewClientConfig(
+	opts := []constant.ClientOption{
 		constant.WithNamespaceId(config.Namespace),
-		constant.WithUsername(config.Username),
-		constant.WithPassword(config.Password),
 		constant.WithTimeoutMs(10000),
 		constant.WithNotLoadCacheAtStart(true),
 		constant.WithDisableUseSnapShot(true),
 		constant.WithLogDir(filepath.Join(runtimeDir, "log")),
 		constant.WithCacheDir(filepath.Join(runtimeDir, "cache")),
 		constant.WithLogLevel("warn"),
-	)
+	}
+	// 鉴权: ak/sk 优先 (用于阿里云 MSE Nacos 开启 RAM 鉴权场景),
+	// 同时也把 username/password 塞进去, 以兼容 "MSE 实例既开了 RAM 又设了开源密码" 的混合配置.
+	if config.HasAccessKey() {
+		opts = append(opts,
+			constant.WithAccessKey(config.AccessKey),
+			constant.WithSecretKey(config.SecretKey),
+		)
+	}
+	if config.Username != "" {
+		opts = append(opts,
+			constant.WithUsername(config.Username),
+			constant.WithPassword(config.Password),
+		)
+	}
+	cc := *constant.NewClientConfig(opts...)
 
 	client, err := clients.NewConfigClient(vo.NacosClientParam{
 		ClientConfig:  &cc,
