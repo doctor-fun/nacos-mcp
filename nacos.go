@@ -13,14 +13,31 @@ const (
 	SDKVersionV2 SDKVersion = "v2"
 )
 
-// NacosConfig holds the configuration for Nacos client
+// NacosConfig holds the configuration for Nacos client.
+//
+// 鉴权优先级 (与 nacos-sdk-go 行为一致):
+//  1. AccessKey/SecretKey 全部非空 -> 走阿里云 MSE / ACM 的 ak/sk 签名鉴权.
+//  2. 否则回退到 Username/Password (开源 Nacos / MSE 开源控制台账号).
+//
+// 同时填 ak/sk 和 username/password 是允许的 (sdk 会优先 ak/sk),
+// 但生产环境不建议混填, 容易在 audit 时产生歧义.
 type NacosConfig struct {
 	ServerAddr string
 	Namespace  string
 	Username   string
 	Password   string
+	// AccessKey / SecretKey 用于阿里云 MSE Nacos 开启 RAM 鉴权后的访问.
+	// 来源: 阿里云账号 AccessKey ID / AccessKey Secret (或子账号).
+	// 注意是 RAM 用户的 ak/sk, **不是** Nacos 实例的开源控制台密码.
+	AccessKey  string
+	SecretKey  string
 	ReadOnly   bool
 	SDKVersion SDKVersion
+}
+
+// HasAccessKey 当 ak/sk 都非空时返回 true, 表示应使用 ak/sk 鉴权.
+func (c *NacosConfig) HasAccessKey() bool {
+	return c.AccessKey != "" && c.SecretKey != ""
 }
 
 // ConfigItem is a single entry in a config page.

@@ -23,17 +23,42 @@ func main() {
 		os.Exit(0)
 	}
 
+	// ak/sk 优先, 仅当用户显式给出 NACOS_ACCESS_KEY+NACOS_SECRET_KEY 才认为是 MSE / RAM 鉴权.
+	// 否则回退到 username/password 模式 (维持 upstream 默认行为, 默认 nacos/nacos).
+	accessKey := os.Getenv("NACOS_ACCESS_KEY")
+	secretKey := os.Getenv("NACOS_SECRET_KEY")
+	hasAK := accessKey != "" && secretKey != ""
+
+	username := os.Getenv("NACOS_USERNAME")
+	password := os.Getenv("NACOS_PASSWORD")
+	if !hasAK {
+		// 兼容 upstream: 没填 ak/sk 时, username/password 走默认值.
+		if username == "" {
+			username = defaultNacosUsername
+		}
+		if password == "" {
+			password = defaultNacosPassword
+		}
+	}
+
 	config := &NacosConfig{
 		ServerAddr: getEnv("NACOS_HOST", "localhost:8848"),
 		Namespace:  getEnv("NACOS_NAMESPACE", ""),
-		Username:   getEnv("NACOS_USERNAME", defaultNacosUsername),
-		Password:   getEnv("NACOS_PASSWORD", defaultNacosPassword),
+		Username:   username,
+		Password:   password,
+		AccessKey:  accessKey,
+		SecretKey:  secretKey,
 		ReadOnly:   getEnvBool("NACOS_READONLY", false),
 		SDKVersion: SDKVersion(getEnv("NACOS_SDK_VERSION", string(SDKVersionV2))),
 	}
 
-	if config.Username == defaultNacosUsername && config.Password == defaultNacosPassword {
-		log.Printf("WARNING: using default Nacos credentials (nacos/nacos). Set NACOS_USERNAME and NACOS_PASSWORD for production use.")
+	switch {
+	case hasAK:
+		log.Printf("Auth mode: ak/sk (MSE RAM). AccessKey: %s***", maskAK(accessKey))
+	case username == defaultNacosUsername && password == defaultNacosPassword:
+		log.Printf("WARNING: using default Nacos credentials (nacos/nacos). Set NACOS_USERNAME and NACOS_PASSWORD for production use, or NACOS_ACCESS_KEY/NACOS_SECRET_KEY for Aliyun MSE.")
+	default:
+		log.Printf("Auth mode: username/password. User: %s", username)
 	}
 
 	nacosClient, err := NewNacosClient(config)
@@ -377,6 +402,14 @@ func getEnv(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+// maskAK 只保留 AccessKey ID 前 4 位用于日志, 避免泄密.
+func maskAK(ak string) string {
+	if len(ak) <= 4 {
+		return ak
+	}
+	return ak[:4]
 }
 
 func getEnvBool(key string, defaultValue bool) bool {
